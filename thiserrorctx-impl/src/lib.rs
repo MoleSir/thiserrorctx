@@ -21,7 +21,7 @@ pub fn error(_args: TokenStream, input: TokenStream) -> TokenStream {
     };
 
     let expanded = quote! {
-        #[derive(Debug, thiserror::Error)] 
+        #[derive(Debug, ::thiserrorctx::thiserror::Error)] 
         #input_enum
 
         #[derive(Debug)]
