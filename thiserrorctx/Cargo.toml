@@ -1,0 +1,8 @@
+[package]
+name = "thiserrorctx"
+version = { workspace = true }
+edition = { workspace = true }
+
+[dependencies]
+thiserror = "2.0"
+thiserrorctx-impl = { workspace = true }

@@ -1,0 +1,17 @@
+# Cargo.toml
+[workspace]
+members = [
+    "thiserrorctx",
+    "thiserrorctx-impl",
+]
+
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+repository = "https://github.com/MoleSir/thiserrorctx.git"
+
+
+[workspace.dependencies]
+thiserrorctx = { path = "./thiserrorctx", package = "thiserrorctx", version = "0.2.0" }
+thiserrorctx-impl = { path = "./thiserrorctx-impl", package = "thiserrorctx-impl", version = "0.2.0" }
