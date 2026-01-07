@@ -45,12 +45,11 @@ pub fn error(_args: TokenStream, input: TokenStream) -> TokenStream {
             }
         }
 
-        impl From<#enum_name> for #ctx_err_name {
-            fn from(error: #enum_name) -> Self {
-                Self {
-                    context: vec![],
-                    error,
-                }
+        impl<T> From<T> for #ctx_err_name 
+        where T: Into<#enum_name>
+        {
+            fn from(value: T) -> Self {
+                Self { context: vec![], error: value.into() }
             }
         }
 

@@ -3,6 +3,7 @@
 members = [
     "thiserrorctx",
     "thiserrorctx-impl",
+    "thiserrorctx-test",
 ]
 
 [workspace.package]

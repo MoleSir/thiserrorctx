@@ -1,0 +1,8 @@
+[package]
+name = "thiserrorctx-test"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+thiserrorctx = { path = "../thiserrorctx" }
+thiserror = "2.0"

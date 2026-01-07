@@ -11,6 +11,7 @@ pub enum MyError {
 }
 
 fn do_something() -> MyResult<()> {
+    let _f = File::open("xxx")?;
     let _f = File::open("not_exists.txt").context("Failed to open config file")?;
     
     Ok(())
