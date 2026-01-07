@@ -5,12 +5,14 @@ members = [
     "thiserrorctx-impl",
 ]
 
-
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
 repository = "https://github.com/MoleSir/thiserrorctx.git"
-
+keywords = ["thiserror", "anyhow", "error", "error-context", "context"]
+categories = []
+description = "A wrapper around thiserror, giving you the ability to add context"
+license = "MIT"
 
 [workspace.dependencies]
 thiserrorctx = { path = "./thiserrorctx", package = "thiserrorctx", version = "0.2.0" }
