@@ -1,6 +1,5 @@
 pub use thiserror;
-
-pub use thiserrorctx_impl::error as Error;
+pub use thiserrorctx_impl::context_error;
 
 pub trait Context<E> {
     type Ok;

@@ -1,7 +1,16 @@
 use std::fs::File;
 use thiserrorctx::Context; 
 
-#[thiserrorctx::Error] 
+#[thiserrorctx::context_error(ctxerror = "MyContextError2", result = "MyResult2")] 
+pub enum MyError2 {
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+
+    #[error("Logic error: {0}")]
+    Msg(String),
+}
+
+#[thiserrorctx::context_error] 
 pub enum MyError {
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
@@ -12,8 +21,14 @@ pub enum MyError {
 
 fn do_something() -> MyResult<()> {
     let _f = File::open("xxx")?;
-    let _f = File::open("not_exists.txt").context("Failed to open config file")?;
+    // you need choose which error to conver!
+    let _f = File::open("not_exists.txt")
+        .map_err(MyError::Io)
+        .context("Failed to open config file")?;
+    let _f = MyCtxError::wrap(File::open("not_exists.txt"), "Failed to open config file")?;
+    let _f = MyCtxError::with_wrap(File::open("not_exists.txt"), || "Failed to open config file")?;
     
+
     Ok(())
 }
 
@@ -22,31 +37,35 @@ fn do_logic() -> MyResult<()> {
     Ok(())
 }
 
-#[allow(unused)]
-fn do_do_logic() -> MyResult<()> {
-    let r = do_logic().context("do logic")?;
-    Ok(())
+fn long_context() -> MyResult<()> {
+    do_logic()
+        .context("context1")
+        .context("context2")
+        .context("context3")
+        .context("context4")
+        .context("context5")
 }
 
 fn main() {
-    println!("--- Test 1: IO ---");
-    match do_something() {
+    match do_something().context("do something") {
         Ok(_) => println!("Success"),
         Err(e) => {
-            // 这里 e 是 MyErrorCtx
-            println!("Error Display:\n{}", e); 
-            // 输出应该是: Failed to open config file: IO error: No such file or directory
-            
+            println!("Error Display:\n{}", e);             
             println!("\nDebug:\n{:?}", e);
         }
     }
 
-    println!("\n--- Test 2: Logic ---");
-    match do_logic() {
+    match do_logic().context("do logic") {
         Ok(_) => println!("Success"),
         Err(e) => {
             println!("Error Display:\n{}", e);
-            // 输出应该是: Request handler: Validation stage 1: Logic error: value is too low
+        }
+    }
+
+    match long_context() {
+        Ok(_) => println!("Success"),
+        Err(e) => {
+            println!("Error Display:\n{}", e);
         }
     }
 }
