@@ -8,13 +8,13 @@ thiserrorctx is a macro-based library that extends thiserror to support context 
 
 ```
 [dependencies]
-thiserrorctx = "1.0"
+thiserrorctx = "2.0"
 thiserror = "2.0"
 ```
 
 ## Quick Start
 
-Simply apply the attribute to your error enum. The macro generates a wrapper struct and a Result alias for you.
+Simply apply the attribute to your error enum. The macro will automatically implement `Debug` and `thiserror::Error` for your error enum, while also inserting a `Context` enum.
 
 ````rust
 use thiserrorctx::{context_error, Context};
@@ -29,8 +29,7 @@ pub enum MyError {
 }
 
 // The macro automatically generates:
-// 1. struct MyCtxError { error: MyError, context: Vec<String> }
-// 2. type MyResult<T> = Result<T, MyCtxError>;
+// `type MyResult<T> = Result<T, MyCtxError>;`
 
 fn internal_task() -> Result<(), std::io::Error> {
     Err(std::io::Error::other("disk full"))
@@ -48,10 +47,10 @@ fn main() {
 }
 ````
 
-By default, if your enum ends with Error (e.g., AppError), the generated types are AppCtxError and AppResult. You can customize this:
+By default, if your enum ends with Error (e.g., AppError), the generated type is AppResult. You can customize this:
 
 ```rust
-#[context_error(name = "MyWrapper", result = "MyRes")]
+#[context_error(result = "MyRes")]
 pub enum MyError {
     // ...
 }
