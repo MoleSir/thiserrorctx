@@ -6,8 +6,9 @@ members = [
     "thiserrorctx-test",
 ]
 
+
 [workspace.package]
-version = "1.0.0"
+version = "2.0.0"
 edition = "2024"
 repository = "https://github.com/MoleSir/thiserrorctx.git"
 keywords = ["thiserror", "anyhow", "error", "error-context", "context"]
@@ -15,6 +16,7 @@ categories = []
 description = "A wrapper around thiserror, giving you the ability to add context"
 license = "MIT"
 
+
 [workspace.dependencies]
-thiserrorctx = { path = "./thiserrorctx", package = "thiserrorctx", version = "1.0.0" }
-thiserrorctx-impl = { path = "./thiserrorctx-impl", package = "thiserrorctx-impl", version = "1.0.0" }
+thiserrorctx = { path = "./thiserrorctx", package = "thiserrorctx", version = "2.0.0" }
+thiserrorctx-impl = { path = "./thiserrorctx-impl", package = "thiserrorctx-impl", version = "2.0.0" }

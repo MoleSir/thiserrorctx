@@ -5,28 +5,23 @@ use syn::{parse_macro_input, ItemEnum, Meta, Expr, Lit, ExprLit, Token};
 use syn::punctuated::Punctuated;
 
 #[proc_macro_attribute]
-pub fn context_error(args: TokenStream, input: TokenStream) -> TokenStream {
-    let input_enum = parse_macro_input!(input as ItemEnum);
+pub fn context_error(args: TokenStream, input: TokenStream) -> TokenStream {    
+    let mut input_enum = parse_macro_input!(input as ItemEnum);
+    assert!(input_enum.generics.params.is_empty(), "Generics are not supported yet");
+
     let enum_name = &input_enum.ident;
     let vis = &input_enum.vis;
 
-    // (ctxerror = "...", result = "...")
+    // 提取宏参数信息 (result 名称自定义)
     let args_parsed = {
         let parser = Punctuated::<Meta, Token![,]>::parse_terminated;
         parser.parse(args).expect("Failed to parse macro arguments")
     };
 
-    let mut custom_ctx_name = None;
     let mut custom_res_name = None;
-
     for meta in args_parsed {
         if let Meta::NameValue(nv) = meta {
-            if nv.path.is_ident("ctxerror") {
-                if let Expr::Lit(ExprLit { lit: Lit::Str(lit), .. }) = nv.value {
-                    custom_ctx_name = Some(format_ident!("{}", lit.value()));
-                }
-            } 
-            else if nv.path.is_ident("result") {
+            if nv.path.is_ident("result") {
                 if let Expr::Lit(ExprLit { lit: Lit::Str(lit), .. }) = nv.value {
                     custom_res_name = Some(format_ident!("{}", lit.value()));
                 }
@@ -35,97 +30,49 @@ pub fn context_error(args: TokenStream, input: TokenStream) -> TokenStream {
     }
 
     let enum_name_str = enum_name.to_string();
-    if (custom_ctx_name.is_none() || custom_res_name.is_none()) && !enum_name_str.ends_with("Error") {
-        panic!(
-            "#[context_error]: Enum name '{}' must end with 'Error' to use auto-generated names (e.g., MyError). \
-             Either rename your Enum or explicitly provide both 'name' and 'result' attributes.",
-            enum_name_str
-        );
-    }
-
-    let (ctx_err_name, result_name) = if enum_name_str.ends_with("Error") {
+    let result_name = if enum_name_str.ends_with("Error") {
         let stem = &enum_name_str[..enum_name_str.len() - 5];
-        (
-            custom_ctx_name.unwrap_or_else(|| format_ident!("{}CtxError", stem)),
-            custom_res_name.unwrap_or_else(|| format_ident!("{}Result", stem)),
-        )
+        custom_res_name.unwrap_or_else(|| format_ident!("{}Result", stem))
     } else {
-        (
-            custom_ctx_name.unwrap(), 
-            custom_res_name.unwrap()
-        )
+        custom_res_name.unwrap_or_else(|| format_ident!("{}Result", enum_name_str))
     };
 
-    // generate code
+    let display_struct_name = format_ident!("__{}ContextDisplay", enum_name);
+
+    // 插入 Context 变体 (移除了 backtrace 字段)
+    let context_variant: syn::Variant = syn::parse_quote! {
+        #[error("{}", #display_struct_name(.err, .contexts))]
+        Context {
+            #[source]
+            err: Box<Self>,
+            contexts: Vec<String>,
+        }
+    };
+    input_enum.variants.push(context_variant);
+
     let expanded = quote! {
-        #[derive(Debug, ::thiserrorctx::thiserror::Error)] 
+        #[derive(Debug, ::thiserror::Error)]
         #input_enum
 
-        #[derive(Debug)]
-        #vis struct #ctx_err_name {
-            pub contexts: Vec<String>,
-            pub error: #enum_name,
-        }
+        #[doc(hidden)]
+        #vis struct #display_struct_name<'a>(&'a Box<#enum_name>, &'a Vec<String>);
 
-        impl #ctx_err_name {
-            pub fn wrap<T, E, C>(res: std::result::Result<T, E>, ctx: C) -> #result_name<T>
-            where 
-                E: Into<#enum_name>,
-                C: std::fmt::Display + Send + Sync + 'static 
-            {
-                res.map_err(|e| {
-                    let mut me = Self::from(e);
-                    me.contexts.push(ctx.to_string());
-                    me
-                })
-            }
+        #vis type #result_name<T> = std::result::Result<T, #enum_name>;
 
-            pub fn with_wrap<T, E, C, F>(res: std::result::Result<T, E>, f: F) -> #result_name<T>
-            where 
-                E: Into<#enum_name>,
-                C: std::fmt::Display + Send + Sync + 'static,
-                F: FnOnce() -> C
-            {
-                res.map_err(|e| {
-                    let mut me = Self::from(e);
-                    me.contexts.push(f().to_string());
-                    me
-                })
-            }
-        }
-
-        impl std::fmt::Display for #ctx_err_name {
+        impl<'a> std::fmt::Display for #display_struct_name<'a> {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                if self.contexts.is_empty() {
-                    return write!(f, "{}", self.error);
+                if self.1.is_empty() {
+                    return write!(f, "{}", self.0);
                 }
-
-                for ctx in self.contexts.iter().rev() {
+                for ctx in self.1.iter().rev() {
                     writeln!(f, "{}", ctx)?;
                     write!(f, "  ↳ ")?;
                 }
-
-                write!(f, "{}", self.error)
+                write!(f, "{}", self.0)
             }
         }
 
-        impl std::error::Error for #ctx_err_name {
-            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-                Some(&self.error) 
-            }
-        }
-
-        impl<T> From<T> for #ctx_err_name 
-        where T: Into<#enum_name>
-        {
-            fn from(value: T) -> Self {
-                Self { contexts: vec![], error: value.into() }
-            }
-        }
-
-        #vis type #result_name<T> = std::result::Result<T, #ctx_err_name>;
-
-        impl<T, E> thiserrorctx::Context<#ctx_err_name> for std::result::Result<T, E>
+        impl<T, E> thiserrorctx::Context<#enum_name> for std::result::Result<T, E>
         where
             E: Into<#enum_name>,
         {
@@ -133,50 +80,92 @@ pub fn context_error(args: TokenStream, input: TokenStream) -> TokenStream {
 
             fn context<C>(self, ctx: C) -> #result_name<T>
             where
-                C: std::fmt::Display + Send + Sync + 'static
+                C: std::fmt::Display + Send + Sync + 'static,
             {
                 self.map_err(|e| {
-                    let mut err_ctx = #ctx_err_name::from(e.into());
-                    err_ctx.contexts.push(ctx.to_string());
-                    err_ctx
+                    let err: #enum_name = e.into();
+                    match err {
+                        #enum_name::Context { mut contexts, err } => {
+                            contexts.push(ctx.to_string());
+                            #enum_name::Context { contexts, err }
+                        }
+                        other => {
+                            #enum_name::Context {
+                                contexts: vec![ctx.to_string()],
+                                err: Box::new(other),
+                            }
+                        }
+                    }
                 })
             }
 
             fn with_context<C, F>(self, f: F) -> #result_name<T>
             where
                 C: std::fmt::Display + Send + Sync + 'static,
-                F: FnOnce() -> C
+                F: FnOnce() -> C,
             {
                 self.map_err(|e| {
-                    let mut err_ctx = #ctx_err_name::from(e.into());
-                    err_ctx.contexts.push(f().to_string());
-                    err_ctx
+                    let err: #enum_name = e.into();
+                    match err {
+                        #enum_name::Context { mut contexts, err } => {
+                            contexts.push(f().to_string());
+                            #enum_name::Context { contexts, err }
+                        }
+                        other => {
+                            #enum_name::Context {
+                                contexts: vec![f().to_string()],
+                                err: Box::new(other),
+                            }
+                        }
+                    }
                 })
             }
         }
 
-        impl<T> thiserrorctx::Context<#ctx_err_name> for std::result::Result<T, #ctx_err_name> {
-            type Ok = T;
-
-            fn context<C>(self, ctx: C) -> #result_name<T>
-            where
-                C: std::fmt::Display + Send + Sync + 'static
-            {
-                self.map_err(|mut e| {
-                    e.contexts.push(ctx.to_string());
-                    e
-                })
-            }
-
-            fn with_context<C, F>(self, f: F) -> #result_name<T>
+        impl #enum_name {
+            pub fn context<C>(self, ctx: C) -> Self
             where
                 C: std::fmt::Display + Send + Sync + 'static,
-                F: FnOnce() -> C
             {
-                self.map_err(|mut e| {
-                    e.contexts.push(f().to_string());
-                    e
-                })
+                match self {
+                    Self::Context { mut contexts, err } => {
+                        contexts.push(ctx.to_string());
+                        Self::Context { contexts, err }
+                    }
+                    other => Self::Context {
+                        contexts: vec![ctx.to_string()],
+                        err: Box::new(other),
+                    },
+                }
+            }
+        
+            pub fn with_context<C, F>(self, f: F) -> Self
+            where
+                C: std::fmt::Display + Send + Sync + 'static,
+                F: FnOnce() -> C,
+            {
+                self.context(f())
+            }
+
+            pub fn root_cause(&self) -> &Self {
+                match self {
+                    Self::Context { err, .. } => err.as_ref(),
+                    _ => self
+                }
+            }
+
+            pub fn into_root_cause(self) -> Self {
+                match self {
+                    Self::Context { err, .. } => *err,
+                    _ => self,
+                }
+            }
+
+            pub fn contexts(&self) -> &[String] {
+                match self {
+                    Self::Context { contexts, .. } => contexts.as_slice(),
+                    _ => &[], 
+                }
             }
         }
     };
